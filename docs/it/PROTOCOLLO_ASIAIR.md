@@ -561,3 +561,20 @@ tocca mai una ripresa in corso.
 - `asiair_find_start.py` — sweep guardato dei verbi d'avvio (4700).
 - `asiair_probe_ports.py` — identifica il canale di controllo tra le porte.
 - `asiair_probe_actions.py` / `asiair_probe_capture.py` — sonde d'azione (4400).
+
+### Struttura di `get_enabled_plan` (lettura reale 2026-12-07, piano "Sideris")
+Letta a sessione chiusa con il codice del dump per Deep Sky Planner (`sfro_mqtt._plan_dump_write`).
+- **Piano**:
+  - `id`, `plan_name`, `enable`, `is_plan_started`, `cur_id` (= `id` del target corrente);
+  - `left_time_sec`/`total_time_sec`, `left_size_m`/`total_size_m`;
+  - `start_time`/`end_time` = `{"type":"none"}` se non programmati;
+  - azioni di fine piano: `merid_flip`, `mount_end_action` ("home"), `focuser_go_home`, `caa_go_home`, `shutdown_pi`, `start_guide`, `close_cooler`, `wait_cooling`.
+- **Target**:
+  - `id`, `enable`, `target_name`/`target_original_name`, `obj_type`;
+  - **`target_coord` = [AR in ORE, Dec in gradi]** (es. NGC 1333 → [3.488204, 30.924913]);
+  - `target_angle` (CAA), `cur_id` (seq corrente);
+  - `left_time_sec`/`total_time_sec`: **includono i tempi morti**, ad esempio 140×300 s = 42 000 s contro 42 983 dichiarati. Valgono 0 sui target disabilitati;
+  - `group_by_slot`, `delay_first`, `delay_between_frame`, `extra_sec_per_target`, `real_start_date`/`real_end_date` (vuoti prima della ripresa), `code`/`error`.
+- **Seq**:
+  - `id`, `type`, `filter` (indice ruota), `exp` (s, float), `gain`, `bin`, `repeat`, `lapsed`, `enable`, `autoexp`, `suffix`, `capture_index`.
+- **`get_app_state.capture.progress`**: `targets{total,lapse}`, `cur_plan`, `cur_target{total,lapse,target_name,id}`, `cur_seq{total,lapse,frame_type,id}`, `plan_end`.

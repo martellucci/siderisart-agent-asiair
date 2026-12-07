@@ -101,6 +101,11 @@ A.AsiairControl.start_flats = (
     lambda self: (CALLS.append("start_flats"), KB["start_flats_ok"])[1])
 A.AsiairControl.flats_status = lambda self: KB["flats_status"]
 A.AsiairControl.close_flat = lambda self: (CALLS.append("close_flat"), (True, ""))[1]
+# NESSUNA connessione vera all'ASIAIR nei test (2026-12-07): i metodi finti qui
+# sopra non coprono _client, e lo Shutdown ora salva l'ultima lettura del piano
+def _rete_vietata(self):
+    raise RuntimeError("connessione ASIAIR vietata nei test")
+A.AsiairControl._client = _rete_vietata
 A.AsiairControl.shutdown = lambda self: (CALLS.append("shutdown"), KB["shutdown_ok"])[1]
 A.AsiairControl.connect_all = lambda self: (True, "5 device")
 

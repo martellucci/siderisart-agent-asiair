@@ -14,6 +14,13 @@ dell'ASIAIR su un broker MQTT (default 192.0.2.20) per Home Assistant.
   - LENTI: ogni `slow_interval_seconds` (default 600s) interroga in sola lettura
     (get_*) e pubblica sfro/{session,camera,mount,focuser,storage,power,agent};
     `power` = volt/ampere per uscita (get_power_supply).
+  - PIANO PER DEEP SKY PLANNER (2026-12-07): scrive in `plan_dump_path`
+    (default /var/lib/sfro-agent/asiair_plan.json) il piano attivo COMPLETO
+    letto dal poll lento e, fra un giro e l'altro, ogni `plan_interval_seconds`
+    (default 120 s: get_app_state + get_enabled_plan, solo a box acceso), +
+    l'avanzamento dagli eventi push. Allo Shutdown da Telegram il bot salva
+    un'ultima lettura (vedi plan_snapshot/write_plan_dump), che qui si adotta. Lo legge la
+    vista "ASIAIR" della PWA (asiair-plan.php), che non parla mai col box.
   - DISPONIBILITA': LWT su sfro/status (online/offline, retained).
   - DISCOVERY: pubblica le config Home Assistant MQTT Discovery (le entita'
     compaiono da sole).
@@ -24,6 +31,7 @@ Riusa i mattoni di sfro_agent (AsiairControl, KasaCloud, nautical_window).
 import argparse
 import json
 import math
+import os
 import socket
 import threading
 import time
@@ -123,6 +131,74 @@ SENSORS = [
 ]
 
 
+# --------------------------------------------------------------------------- #
+# Piano per la vista "ASIAIR" di Deep Sky Planner (2026-12-07).
+# Funzioni di modulo: le usa anche sfro_telegram (ultima lettura allo Shutdown).
+# --------------------------------------------------------------------------- #
+PLAN_DUMP_DEFAULT = "/var/lib/sfro-agent/asiair_plan.json"
+SNAP_KEYS = ("read_at", "read_ts", "progress_ts", "plan", "wheel_names", "wheel_pos",
+             "progress", "capturing", "capture_state", "final")
+
+
+def plan_snapshot(c, tz, names=None, prev=None):
+    """Lettura del piano con un AsiairClient gia' aperto (4700), SOLA LETTURA:
+    get_app_state + get_enabled_plan (+ get_wheel_setting solo se i nomi della
+    ruota non sono gia' noti). prev = snapshot precedente (tiene wheel_pos)."""
+    aps = c.call("get_app_state", [], max_wait=6)[0].get("result", {}) or {}
+    cap = aps.get("capture", {}) or {}
+    ep = c.call("get_enabled_plan", [], max_wait=6)[0].get("result", []) or []
+    if names is None:
+        names = (c.call("get_wheel_setting", [], max_wait=6)[0].get("result", {}) or {}).get("names", [])
+    now = time.time()
+    return {
+        "read_at": datetime.now(tz).isoformat(timespec="seconds"),
+        "read_ts": now, "progress_ts": now,
+        "plan": ep[0] if ep else {}, "wheel_names": list(names or []),
+        "wheel_pos": (prev or {}).get("wheel_pos"),
+        "progress": cap.get("progress", {}) or {},
+        "capturing": bool(cap.get("is_working")), "capture_state": cap.get("state"),
+    }
+
+
+def build_plan_dump(snap, tz, ev=None, ev_progress_ts=0.0, events_fresh=False):
+    """Contenuto del file: snapshot + avanzamento piu' recente fra lettura ed
+    eventi push. Senza 'written_at' (lo aggiunge write_plan_dump)."""
+    d = {k: snap[k] for k in SNAP_KEYS if k in snap}
+    ev = ev or {}
+    p = ev.get("progress")
+    if p and ev_progress_ts > d.get("progress_ts", d.get("read_ts", 0)):
+        d["progress"] = p
+        d["progress_from"] = "event"
+        d["progress_at"] = datetime.fromtimestamp(ev_progress_ts, tz).isoformat(timespec="seconds")
+    else:
+        d["progress_from"] = "poll"
+        d["progress_at"] = d.get("read_at")
+    d["exp_state"] = ev.get("exp_state") if events_fresh else None
+    d["last_file"] = ev.get("last_file") if events_fresh else None
+    d["events_fresh"] = bool(events_fresh)
+    d["tz"] = str(tz)
+    return d
+
+
+def write_plan_dump(path, d, tz):
+    """Scrittura atomica, 0644 (la legge Apache)."""
+    out = dict(d, written_at=datetime.now(tz).isoformat(timespec="seconds"))
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(out, ensure_ascii=False, default=str))
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+def read_plan_dump(path):
+    try:
+        d = json.loads(Path(path).read_text())
+        return d if isinstance(d, dict) else None
+    except Exception:
+        return None
+
+
 class Publisher:
     def __init__(self, cfg, dry=False):
         self.cfg = cfg
@@ -175,6 +251,15 @@ class Publisher:
         # listener, che altrimenti resterebbe muta. 0 = disattivato.
         self.hb_interval = float(m.get("heartbeat_seconds", 5))
         self.last_session = {}
+        # Vista "ASIAIR" di Deep Sky Planner (2026-12-07): dump del piano attivo
+        # (vedi _plan_dump_write). "" = disattivato.
+        self.plan_dump_path = m.get("plan_dump_path", PLAN_DUMP_DEFAULT)
+        # lettura del SOLO piano fra un giro lento e l'altro (2 chiamate get_*),
+        # solo con il box acceso (eventi push freschi). 0 = disattivata.
+        self.plan_interval = float(m.get("plan_interval_seconds", 120))
+        self.plan_snap = None          # ultimo get_enabled_plan completo (poll lento)
+        self.ev_progress_ts = 0.0      # quando e' arrivato l'ultimo Sequence utile
+        self._plan_dump_last = None    # ultimo contenuto scritto (scrive solo se cambia)
 
     def _sink_write(self, ra, dec, bad):
         """Append di un GuideStep sul JSONL del giorno (UTC). Best-effort."""
@@ -456,6 +541,7 @@ class Publisher:
             p = msg.get("progress") or {}
             if (p.get("cur_plan") or {}).get("total"):
                 self.ev["progress"] = p
+                self.ev_progress_ts = time.time()
         elif ev == "Exposure":
             self.ev["exp_state"] = msg.get("state")
         elif ev == "SaveImage" and msg.get("state") == "complete":
@@ -539,6 +625,53 @@ class Publisher:
             out["last_file"] = self.ev["last_file"]
         return out
 
+    def _plan_dump_payload(self):
+        """Piano dell'ultima lettura + avanzamento piu' recente fra lettura ed
+        eventi push. None finche' non c'e' una lettura."""
+        if not self.plan_snap:
+            return None
+        return build_plan_dump(self.plan_snap, self.tz, self.ev, self.ev_progress_ts,
+                               (time.time() - self.ev_ts) <= self.ev_fresh)
+
+    def _plan_dump_write(self):
+        """Scrive il piano per la vista ASIAIR della PWA (atomico, 0644), solo
+        se il contenuto e' cambiato. Se sul disco c'e' una lettura PIU' NUOVA
+        della nostra (l'ultima lettura salvata dal bot allo Shutdown), la si
+        adotta invece di sovrascriverla. Best-effort: un errore qui non deve
+        mai fermare la telemetria."""
+        if not self.plan_dump_path:
+            return
+        try:
+            disk = read_plan_dump(self.plan_dump_path)
+            if disk and (disk.get("read_ts") or 0) > ((self.plan_snap or {}).get("read_ts") or 0):
+                self.plan_snap = {k: disk[k] for k in SNAP_KEYS if k in disk}
+            d = self._plan_dump_payload()
+            if d is None:
+                return
+            body = json.dumps(d, ensure_ascii=False, sort_keys=True, default=str)
+            if body == self._plan_dump_last:
+                return
+            write_plan_dump(self.plan_dump_path, d, self.tz)
+            self._plan_dump_last = body
+        except Exception as e:
+            log.debug("plan dump: %s", e)
+
+    def plan_poll(self):
+        """Lettura del SOLO piano ogni `plan_interval_seconds` (default 120 s):
+        get_app_state + get_enabled_plan, sola lettura; i nomi della ruota si
+        riusano dal giro lento. Niente se il box non manda eventi (spento o
+        muto): nessun tentativo di connessione a vuoto."""
+        if not (self.host_asiair and self.plan_dump_path and self.plan_interval):
+            return
+        if (time.time() - self.ev_ts) > self.ev_fresh:
+            return
+        try:
+            names = (self.plan_snap or {}).get("wheel_names") or None
+            with A.AsiairClient(self.host_asiair, self.imager_port, timeout=8) as c:
+                self.plan_snap = plan_snapshot(c, self.tz, names, prev=self.plan_snap)
+        except Exception as e:
+            log.debug("plan poll: %s", e)
+
     @staticmethod
     def _focus_quality(aps):
         """HFR migliore dell'ULTIMO autofocus, da get_app_state (gia' scaricato:
@@ -613,6 +746,15 @@ class Publisher:
                 wp = c.call("get_wheel_position", [], max_wait=6)[0].get("result")
                 names = c.call("get_wheel_setting", [], max_wait=6)[0].get("result", {}).get("names", [])
                 filt = names[wp] if isinstance(wp, int) and wp < len(names) else None
+                # piano COMPLETO per la vista ASIAIR della PWA: gli stessi dati
+                # appena letti, nessuna chiamata in piu'
+                self.plan_snap = {
+                    "read_at": datetime.now(self.tz).isoformat(timespec="seconds"),
+                    "read_ts": time.time(), "progress_ts": time.time(),
+                    "plan": plan, "wheel_names": list(names or []),
+                    "wheel_pos": wp, "progress": prog,
+                    "capturing": capturing, "capture_state": cap.get("state"),
+                }
                 left = plan.get("left_time_sec")
                 eta = (datetime.now(self.tz) + timedelta(seconds=left)).isoformat(timespec="seconds") if left else None
                 cur = prog.get("cur_plan", {})
@@ -721,6 +863,7 @@ class Publisher:
             threading.Thread(target=self.guide_listener, daemon=True).start()
             threading.Thread(target=self.event_listener, daemon=True).start()
         next_slow = 0.0
+        next_plan = 0.0
         try:
             while not self._stop.is_set():
                 now = time.monotonic()
@@ -734,6 +877,11 @@ class Publisher:
                         if suffix == "session":
                             self.last_session = payload
                     next_slow = now + self.slow_interval
+                    next_plan = now + self.plan_interval
+                elif self.plan_interval and now >= next_plan:
+                    # il piano fra un giro lento e l'altro (vista ASIAIR della PWA)
+                    self.plan_poll()
+                    next_plan = now + self.plan_interval
                 # dagli eventi push: salute del Pi e avanzamento in tempo reale
                 # (a ogni giro, non al ritmo del poll lento)
                 pi = self._pi_payload()
@@ -742,6 +890,7 @@ class Publisher:
                 live = self._session_live()
                 if live:
                     self.publish("session", live, retain=True)
+                self._plan_dump_write()
                 self._stop.wait(self.guide_interval)
         finally:
             self.publish("status", "offline", retain=True, raw=True)

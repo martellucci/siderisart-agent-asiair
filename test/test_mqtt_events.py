@@ -158,4 +158,103 @@ print("H) HFR dalla curva a V:", json.dumps(
     M.Publisher._focus_quality(casi[0][1]), ensure_ascii=False),
     "· abortita ->", M.Publisher._focus_quality(casi[1][1])["af_error"])
 
+# --- I) dump del piano per la vista ASIAIR della PWA (2026-12-07) ----------
+import os, tempfile
+tmpd = tempfile.mkdtemp()
+p3 = M.Publisher(cfg, dry=True)
+p3.plan_dump_path = os.path.join(tmpd, "asiair_plan.json")
+p3._plan_dump_write()
+assert not os.path.exists(p3.plan_dump_path), "scritto prima del primo poll"
+PIANO = {"plan_name": "Notte", "is_plan_started": True, "left_time_sec": 7200,
+         "targets": [{"target_name": "M 33", "enable": True, "target_angle": 12.5,
+                      "seqs": [{"filter": 5, "exp": 300, "repeat": 24, "lapsed": 10}]}]}
+p3.plan_snap = {"read_at": "2026-12-07T20:00:00-06:00", "read_ts": time.time() - 5,
+                "plan": PIANO, "wheel_names": ["L", "R", "G", "B", "S", "H", "O"],
+                "wheel_pos": 5, "progress": {"cur_plan": {"total": 24, "lapse": 10}},
+                "capturing": True, "capture_state": "expose"}
+p3._plan_dump_write()
+d = json.load(open(p3.plan_dump_path))
+assert d["plan"]["targets"][0]["seqs"][0]["lapsed"] == 10, d
+assert d["progress_from"] == "poll" and d["wheel_names"][5] == "H", d
+assert oct(os.stat(p3.plan_dump_path).st_mode & 0o777) == "0o644"
+m1 = os.stat(p3.plan_dump_path).st_mtime_ns
+time.sleep(0.01)
+p3._plan_dump_write()
+assert os.stat(p3.plan_dump_path).st_mtime_ns == m1, "riscritto senza cambiamenti"
+# un Sequence arrivato DOPO il poll vince sul progress del poll
+p3._apply_event({"Event": "Sequence", "progress": {
+    "cur_plan": {"total": 24, "lapse": 11}, "cur_target": {"target_name": "M 33"}}})
+p3._plan_dump_write()
+d = json.load(open(p3.plan_dump_path))
+assert d["progress_from"] == "event" and d["progress"]["cur_plan"]["lapse"] == 11, d
+assert d["events_fresh"] is True and "written_at" in d, d
+assert not os.path.exists(p3.plan_dump_path + ".tmp")
+# path non scrivibile: nessuna eccezione (la telemetria non si ferma)
+p3.plan_dump_path = "/proc/non/scrivibile.json"
+p3._plan_dump_write()
+print("I) dump piano: scritto, 0644, solo se cambia, evento > poll, errori assorbiti")
+
+# --- J) lettura del solo piano ogni 2 min + ultima lettura allo Shutdown ------
+import types
+class FintoClient:
+    """Risponde solo ai get_* del piano; registra i metodi chiamati."""
+    def __init__(self): self.metodi = []
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def call(self, metodo, params, max_wait=6):
+        self.metodi.append(metodo)
+        r = {"get_app_state": {"capture": {"is_working": False, "state": "idle",
+                                           "progress": {"cur_plan": {"total": 24, "lapse": 12}}}},
+             "get_enabled_plan": [dict(PIANO, plan_name="Nuovo")],
+             "get_wheel_setting": {"names": ["L", "R", "G", "B", "S", "H", "O"]}}[metodo]
+        return {"code": 0, "result": r}, None
+fc = FintoClient()
+sn = M.plan_snapshot(fc, p3.tz, names=["L", "H"])
+assert fc.metodi == ["get_app_state", "get_enabled_plan"], fc.metodi
+assert sn["plan"]["plan_name"] == "Nuovo" and sn["capturing"] is False, sn
+fc2 = FintoClient(); M.plan_snapshot(fc2, p3.tz)
+assert fc2.metodi[-1] == "get_wheel_setting", "senza nomi noti va letta la ruota"
+assert all(m.startswith("get_") for m in fc.metodi + fc2.metodi), "solo letture"
+# plan_poll: con eventi scaduti NON si connette nemmeno
+p4 = M.Publisher(cfg, dry=True); p4.plan_dump_path = os.path.join(tmpd, "p4.json")
+aperti = []
+orig = M.A.AsiairClient
+M.A.AsiairClient = lambda *a, **k: (aperti.append(a), FintoClient())[1]
+p4.ev_ts = 0
+p4.plan_poll()
+assert not aperti, "connessione tentata a box spento"
+p4.ev_ts = time.time()
+p4.plan_poll()
+assert len(aperti) == 1 and p4.plan_snap["plan"]["plan_name"] == "Nuovo", p4.plan_snap
+M.A.AsiairClient = orig
+assert p4.plan_interval == 120, p4.plan_interval
+p4._plan_dump_write()
+assert json.load(open(p4.plan_dump_path))["plan"]["plan_name"] == "Nuovo"
+# ultima lettura allo Shutdown (metodo vero del bot, con un ASIAIR finto)
+import sfro_telegram as TG
+time.sleep(0.01)
+bot = types.SimpleNamespace(cfg={"mqtt": {"plan_dump_path": p4.plan_dump_path}}, tz=p4.tz,
+                            ac=types.SimpleNamespace(_client=lambda: FintoClient()))
+riga = TG.SfroBot.save_last_plan(bot)
+assert riga == "ultima lettura del piano salvata", riga
+fin = json.load(open(p4.plan_dump_path))
+assert fin["final"] == "shutdown" and fin["capturing"] is False, fin
+# sfro-mqtt, con la sua lettura piu' vecchia, la ADOTTA invece di sovrascriverla
+p4.ev_ts = 0                      # box spento dopo lo shutdown
+p4._plan_dump_write()
+dopo = json.load(open(p4.plan_dump_path))
+assert dopo["final"] == "shutdown" and dopo["read_ts"] == fin["read_ts"], dopo
+assert p4.plan_snap.get("final") == "shutdown"
+# una lettura nuova (notte dopo) toglie il segno 'final'
+p4.ev_ts = time.time()
+M.A.AsiairClient = lambda *a, **k: FintoClient()
+p4.plan_poll(); M.A.AsiairClient = orig
+p4._plan_dump_write()
+assert "final" not in json.load(open(p4.plan_dump_path)), "final rimasto dopo una lettura nuova"
+# ASIAIR irraggiungibile allo shutdown: riga d'errore, nessuna eccezione
+def rotto(): raise OSError("No route to host")
+bot.ac = types.SimpleNamespace(_client=rotto)
+assert "NON salvata" in TG.SfroBot.save_last_plan(bot)
+print("J) piano ogni 2 min (2 get_*, niente a box spento) · ultima lettura allo Shutdown adottata da sfro-mqtt")
+
 print("\nTUTTI I TEST MQTT-EVENTI: OK")

@@ -1000,6 +1000,25 @@ class SfroBot:
                   thread=th)
 
     # ---------------- Shutdown ----------------
+    def save_last_plan(self):
+        """Ultima lettura del piano attivo, scritta nel file che legge la vista
+        ASIAIR della PWA (stesso formato di sfro_mqtt, marcata final=shutdown).
+        sfro-mqtt la adotta invece di sovrascriverla. Ritorna la riga per il
+        riepilogo dello Shutdown."""
+        try:
+            import sfro_mqtt as MQ
+            path = (self.cfg.get("mqtt", {}) or {}).get("plan_dump_path", MQ.PLAN_DUMP_DEFAULT)
+            if not path:
+                return "piano: salvataggio disattivato"
+            with self.ac._client() as c:
+                snap = MQ.plan_snapshot(c, self.tz)
+            snap["final"] = "shutdown"
+            MQ.write_plan_dump(path, MQ.build_plan_dump(snap, self.tz), self.tz)
+            return "ultima lettura del piano salvata"
+        except Exception as e:
+            A.log.info("ultima lettura piano: %s", e)
+            return f"ultima lettura del piano NON salvata ({e})"
+
     def do_shutdown(self, th):
         """Ritorna True solo a spegnimento COMPLETO (ASIAIR giù + KASA OFF):
         lo usa il flusso flat manuale per riferire l'esito all'agente."""
@@ -1020,6 +1039,10 @@ class SfroBot:
                 steps.append("OF2 chiuso" if okf else f"OF2 non chiuso ({detf})")
             except Exception as e:
                 steps.append(f"pre-shutdown: {e}")
+            # ultima lettura del piano per la vista ASIAIR di Deep Sky Planner
+            # (2026-12-07): a piano fermo, prima di spegnere il box. Sola
+            # lettura, best-effort: non blocca MAI lo shutdown.
+            steps.append(self.save_last_plan())
             # fascia anticondensa al valore di riposo PRIMA del pi_shutdown,
             # come a fine flusso flat (5% = "spenta"; 5 e non 0: con value 0
             # il firmware forza state=false). Non bloccante.

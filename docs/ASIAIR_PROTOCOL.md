@@ -573,6 +573,25 @@ longer than one exposure plus meridian flip and autofocus, something is stuck.
 Alert, do not intervene — an imaging run in progress should never be touched by
 automation.
 
+## Shape of `get_enabled_plan` (real read, 2026-12-07)
+
+Read with the plan dump code (`sfro_mqtt._plan_dump_write`), session closed.
+
+- **Plan**:
+  - `id`, `plan_name`, `enable`, `is_plan_started`, `cur_id` (= `id` of the current target);
+  - `left_time_sec`/`total_time_sec`, `left_size_m`/`total_size_m`;
+  - `start_time`/`end_time` = `{"type":"none"}` when not scheduled;
+  - end-of-plan actions: `merid_flip`, `mount_end_action` ("home"), `focuser_go_home`, `caa_go_home`, `shutdown_pi`, `start_guide`, `close_cooler`, `wait_cooling`.
+- **Target**:
+  - `id`, `enable`, `target_name`/`target_original_name`, `obj_type`;
+  - **`target_coord` = [RA in HOURS, Dec in degrees]** (e.g. NGC 1333 → [3.488204, 30.924913]);
+  - `target_angle` (CAA), `cur_id` (current seq);
+  - `left_time_sec`/`total_time_sec`: they **include overhead**: 140×300 s = 42,000 s, while 42,983 s is declared. Both are 0 on disabled targets;
+  - `group_by_slot`, `delay_first`, `delay_between_frame`, `extra_sec_per_target`, `real_start_date`/`real_end_date` (empty before imaging), `code`/`error`.
+- **Seq**:
+  - `id`, `type`, `filter` (wheel index), `exp` (s, float), `gain`, `bin`, `repeat`, `lapsed`, `enable`, `autoexp`, `suffix`, `capture_index`.
+- **`get_app_state.capture.progress`**: `targets{total,lapse}`, `cur_plan`, `cur_target{total,lapse,target_name,id}`, `cur_seq{total,lapse,frame_type,id}`, `plan_end`.
+
 ## A note on the probe scripts
 
 The original notes reference a handful of small exploration scripts — a status

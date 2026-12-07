@@ -234,7 +234,7 @@ stessa API Alpaca del tetto. Senza, l'agente resta sul valore fisso.
 | File | Ruolo |
 |---|---|
 | `sfro_agent.py` | L'agente. Timer systemd **oneshot ogni 3 minuti**: nessun demone che può morire in silenzio, ogni ciclo riparte da zero leggendo lo stato da disco. Orchestrazione della notte, teardown, flusso flat/dark, sync. |
-| `sfro_mqtt.py` | Servizio persistente: telemetria verso MQTT/Home Assistant, ascolto degli eventi push dell'ASIAIR, sink JSONL di guida e autofocus. |
+| `sfro_mqtt.py` | Servizio persistente: telemetria verso MQTT/Home Assistant, ascolto degli eventi push dell'ASIAIR, sink JSONL di guida e autofocus. Tiene anche una copia JSON del piano attivo (`mqtt.plan_dump_path`, riletta ogni `plan_interval_seconds` solo a box acceso) per una vista web in sola lettura; lo Shutdown da Telegram ne salva un'ultima lettura prima di spegnere. |
 | `sfro_telegram.py` | Servizio persistente: bot con menu a bottoni e conferme. |
 | `sfro_sessionlog.py` | Diario: FITS → SQLite → Google Sheet + CSV. |
 | `sfro_report.py` | Dashboard HTML statistiche (file unico, niente CDN). |

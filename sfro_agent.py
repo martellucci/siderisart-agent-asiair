@@ -4588,6 +4588,19 @@ def run_cycle(cfg: dict, state: dict, files: dict, dry_run: bool) -> dict:
         reach_ping = ping(ac.host) if ac.host else False
         snap = ac.snapshot() if (reach_ping and ac.available) else None
         reachable = bool(snap and snap.get("reachable"))
+        if reach_ping and ac.available and not reachable:
+            # FALSO "MUTO" (2026-11-28, 02:30 TX): il box risponde al ping ma
+            # l'app non ha confermato l'autenticazione entro 5 s, proprio alla
+            # chiusura di una posa (salvataggio + dither). Ripresa intatta, ma
+            # l'agente ha avvisato "in avvio". Un secondo tentativo dopo una
+            # breve pausa distingue il box occupato da quello davvero muto.
+            retry_s = float(acfg.get("retry_seconds", 10))
+            log.info("ASIAIR pingabile ma l'app non risponde: riprovo fra %.0f s", retry_s)
+            time.sleep(retry_s)
+            snap = ac.snapshot()
+            reachable = bool(snap and snap.get("reachable"))
+            if reachable:
+                log.info("ASIAIR risponde al secondo tentativo (era solo occupato)")
         # "muto" = l'APP non risponde, non il solo ping: un box a meta' shutdown
         # risponde ancora al kernel mentre l'ASIAIR e' gia' morto (visto il 25/8)
         silence_s = asiair_silence_s(reachable)
@@ -4632,8 +4645,26 @@ def run_cycle(cfg: dict, state: dict, files: dict, dry_run: bool) -> dict:
                     # per farlo risalire (2026-08-26).
                     power_cycle_asiair()
                 elif vpn.get("vpn_up"):
-                    if status_due("last_wait_ts"):
-                        notify("⏳ ASIAIR acceso, in avvio… in attesa che risponda.")
+                    # avviso solo se il silenzio DURA (2026-11-28): un ciclo muto
+                    # isolato e' quasi sempre un box occupato, non spento. Il testo
+                    # dice "in avvio" solo se la corrente l'ha data l'agente.
+                    wait_s = float(acfg.get("wait_notice_minutes", 5)) * 60
+                    if silence_s >= wait_s and status_due("last_wait_ts"):
+                        mins = int(silence_s // 60)
+                        pon = state.get("asiair_power_on_ts")
+                        booting = False
+                        if pon:
+                            try:
+                                booting = (now - datetime.fromisoformat(pon)
+                                           ).total_seconds() <= silence_s + 60
+                            except ValueError:
+                                pass
+                        if booting:
+                            notify(f"⏳ ASIAIR acceso {mins} min fa, in avvio… "
+                                   "in attesa che risponda.")
+                        else:
+                            notify(f"⏳ ASIAIR non risponde da {mins} min (presa "
+                                   "accesa, VPN attiva). Riprovo a ogni ciclo.")
                         status_sent("last_wait_ts")
                 else:
                     alert("asiair_unreach",

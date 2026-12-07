@@ -34,6 +34,7 @@ mqtt:
   guide_interval_seconds: 15  # pubblica la guida ogni 15s
   guide_window_seconds: 120   # RMS su finestra mobile di 2 min
   slow_interval_seconds: 600  # resto (sessione/camera/mount/fuoco/storage) ogni 10 min
+  plan_interval_seconds: 120  # solo il piano (vista ASIAIR di Deep Sky Planner) ogni 2 min, a box acceso
   guide_arcsec_scale: 1.0     # i valori GuideStep sono GIA' in arcsec; moltiplicatore
                               # di calibrazione fine (se HA legge diverso da ASIAIR)
   guide_stale_seconds: 600    # listener guida: riconnetti se il socket 4400 resta
