@@ -1,0 +1,11 @@
+[Unit]
+Description=SFRO richieste dalle pagine web (spool di richiesta.php)
+
+[Path]
+# richiesta.php (www-data) crea un file vuoto qui; sfro-richieste.service (root)
+# esegue e svuota. Se a fine giro la cartella non e' vuota, riparte.
+DirectoryNotEmpty=/var/lib/sfro-agent/richieste
+Unit=sfro-richieste.service
+
+[Install]
+WantedBy=multi-user.target

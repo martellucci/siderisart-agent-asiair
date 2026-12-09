@@ -1,0 +1,13 @@
+[Unit]
+Description=SFRO richieste dalle pagine web (aggiorna piani da Drive, leggi piano ASIAIR)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sfro-agent
+ExecStart=/usr/bin/python3 /opt/sfro-agent/sfro_richieste.py --config /opt/sfro-agent/config.yaml
+User=root
+# oneshot: senza limite systemd non scadrebbe mai. Drive + pagina ~10 s,
+# ASIAIR spento ~10 s (timeout di connessione).
+TimeoutStartSec=5min

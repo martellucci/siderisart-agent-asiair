@@ -72,13 +72,14 @@ e stabile. Se è un NAS via CIFS, mettila in `/etc/fstab`:
 
 ## 4. Servizi systemd
 
-Nella cartella `systemd/` ci sono quattro unit già pronte:
+Nella cartella `systemd/` ci sono le unit già pronte:
 
 | Unit | Tipo | Cosa fa |
 |---|---|---|
 | `sfro-agent.service` + `.timer` | oneshot ogni 5 min | l'agente |
 | `sfro-mqtt.service` | persistente | telemetria MQTT |
 | `sfro-telegram.service` | persistente | bot Telegram |
+| `sfro-richieste.path` + `.service` | oneshot avviato dalla path unit | facoltativo: letture su richiesta dalle pagine web |
 
 ```bash
 cp systemd/*.service systemd/*.timer /etc/systemd/system/
@@ -88,6 +89,23 @@ systemctl enable --now sfro-agent.timer sfro-mqtt.service sfro-telegram.service
 
 I due servizi persistenti sono opzionali: se non usi MQTT o Telegram, non
 abilitarli.
+
+**Pulsanti web (facoltativi).** `web/richiesta.php` permette a una pagina web di
+chiedere una rilettura immediata del piano ASIAIR o dei piani di acquisizione.
+PHP non esegue nulla e non ha credenziali: crea solo un file vuoto col nome della
+richiesta in una cartella spool, dove il server web può scrivere ma non elencare.
+Lo raccoglie la path unit, che gira come root:
+
+```bash
+install -d -o root -g www-data -m 0730 /var/lib/sfro-agent/richieste
+cp web/richiesta.php /var/www/html/sfro/
+cp systemd/sfro-richieste.path systemd/sfro-richieste.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now sfro-richieste.path
+```
+
+La richiesta ASIAIR passa solo con il box online secondo la copia del piano
+scritta da `sfro_mqtt.py` (eventi push freschi, o una lettura riuscita negli
+ultimi 12 minuti).
 
 > ⚠️ **`TimeoutStartSec` nella unit dell'agente non è decorativo.** Per i
 > servizi `Type=oneshot` systemd disattiva il timeout *per default*: un ciclo

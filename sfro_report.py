@@ -49,6 +49,8 @@ DEFAULTS = {
                                 # Incorporato nella pagina (resta un file solo).
     "brand": "Sideris Art · Fine Art Astrophotography",
     "app_url": "/deepsky/",     # "‹ Deep Sky Planner" in testata riporta all'app
+    "request_url": "/sfro/richiesta.php",  # pulsante "Aggiorna piani": vedi
+                                # sfro_richieste.py. Vuoto = niente pulsante.
 }
 
 # Colori per filtro: L/R/G/B e la banda stretta SHO.
@@ -280,8 +282,12 @@ def collect(cfg: dict) -> dict:
         # La cache dei piani e' scritta da sfro_piani.py a fine notte: qui si
         # legge e basta. Se manca, la pagina esce esattamente come prima.
         d["piani"] = {}
+        d["piani_sync"] = None
         try:
             import sfro_piani as PI
+            pc = PI.pi_cfg(cfg)
+            if pc.get("enabled") and pc.get("folder_id"):
+                d["piani_sync"] = PI.load(cfg).get("sync") or ""
             d["piani"] = PI.confronto(cfg, sorted({p[0] for p in d["proj"]}))
         except Exception as e:
             log.warning("piani di acquisizione non disponibili: %s", e)
@@ -607,6 +613,13 @@ code{font-size:12.5px;color:var(--mut)}
    frame mente (NGC7635, R a 60s invece di 120s: 112 scatti su 60 previsti ma
    meno tempo del piano). La finestra e' HTML gia' impaginato dal server, non
    un template JS: la pagina deve restare un file solo, senza nulla da fuori. */
+/* riga "Piani letti da Drive … [Aggiorna piani]" sopra la tabella progetti */
+.pi-upd{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 12px;font-size:13px;color:var(--mut)}
+.pi-upd button{font:inherit;font-size:13px;color:var(--gold);background:none;border:1px solid var(--bd2);
+border-radius:8px;padding:6px 12px;cursor:pointer}
+.pi-upd button:hover{border-color:var(--gold)}
+.pi-upd button:disabled{opacity:.5;cursor:default}
+.pi-upd .err{color:var(--bad)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:0 0 auto;vertical-align:middle}
 .pi-cell{display:flex;align-items:center;gap:7px;justify-content:flex-end}
 .pi-cell .bar{flex:1 1 46px}
@@ -688,6 +701,38 @@ document.querySelectorAll('table.sort th').forEach(function(th,i){
   document.querySelectorAll('.pi-back').forEach(function(b){
     b.onclick=function(e){if(e.target===b)chiudi();};});
   document.addEventListener('keydown',function(e){if(e.key==='Escape')chiudi();});
+})();
+
+/* "Aggiorna piani": la pagina chiede, il servizio SFRO (root) rilegge i PDF da
+   Drive e rigenera questa pagina; qui si aspetta l'esito e si ricarica. */
+(function(){
+  var b=document.getElementById('pi-sync');
+  if(!b)return;
+  var m=document.getElementById('pi-msg'),url=b.dataset.url;
+  function msg(t,err){m.textContent=t;m.className=err?'err':'';}
+  function fine(t,err){msg(t,err);b.disabled=false;}
+  function js(r){if(!r.ok&&r.status!==400)throw new Error('HTTP '+r.status);return r.json();}
+  b.onclick=function(){
+    b.disabled=true;msg('Richiesta inviata…');
+    fetch(url+'?cosa=piani',{method:'POST',cache:'no-store'}).then(js).then(function(j){
+      if(!j.ok)throw new Error(j.err||'richiesta rifiutata');
+      var t0=j.ts,lim=Date.now()+180000;
+      (function poll(){
+        if(Date.now()>lim)return fine('Nessuna risposta dal servizio SFRO: riprova più tardi.',true);
+        setTimeout(function(){
+          fetch(url,{cache:'no-store'}).then(js).then(function(s){
+            var x=(s.stato||{}).piani||{};
+            if(!(s.in_coda||{}).piani&&x.stato==='fatto'&&x.fine_ts>=t0){
+              if(!x.ok)return fine(x.msg||'Non riuscito.',true);
+              msg(x.msg+' Ricarico la pagina…');
+              return setTimeout(function(){location.reload();},1800);}
+            if(x.stato==='in_corso')msg('Lettura dei piani da Drive in corso…');
+            poll();
+          }).catch(function(){poll();});
+        },2000);
+      })();
+    }).catch(function(e){fine('Richiesta non inviata: '+e.message,true);});
+  };
 })();
 """
 
@@ -910,7 +955,16 @@ def render(cfg: dict, d: dict) -> str:
             p["rms"].append(rms)
         p["p0"] = min(p["p0"], p0)
         p["p1"] = max(p["p1"], p1)
-    a("<div class='card'><table class='sort'><thead><tr><th>Soggetto</th>"
+    a("<div class='card'>")
+    if d.get("piani_sync") is not None:
+        try:
+            sy = "il " + datetime.fromisoformat(d["piani_sync"]).strftime("%d/%m alle %H:%M")
+        except (TypeError, ValueError):
+            sy = "mai"
+        btn = (f"<button type='button' id='pi-sync' data-url='{esc(r.get('request_url'))}'>"
+               f"↻ Aggiorna piani</button><span id='pi-msg'></span>") if r.get("request_url") else ""
+        a(f"<div class='pi-upd'><span>Piani di acquisizione letti da Drive {sy}</span>{btn}</div>")
+    a("<table class='sort'><thead><tr><th>Soggetto</th>"
       "<th class='l'>Filtri — scatti e ore</th><th>Notti</th><th>Scatti</th>"
       "<th>Integrazione</th>"
       "<th title='mediana dei frame validi'>RMS med.</th>"

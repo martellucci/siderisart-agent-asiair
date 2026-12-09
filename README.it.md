@@ -238,6 +238,7 @@ stessa API Alpaca del tetto. Senza, l'agente resta sul valore fisso.
 | `sfro_telegram.py` | Servizio persistente: bot con menu a bottoni e conferme. |
 | `sfro_sessionlog.py` | Diario: FITS → SQLite → Google Sheet + CSV. |
 | `sfro_report.py` | Dashboard HTML statistiche (file unico, niente CDN). |
+| `sfro_richieste.py` | Facoltativo: azioni su richiesta dalle pagine web senza dare alcuna credenziale al server web. `web/richiesta.php` lascia solo un file di richiesta vuoto in una cartella spool; una path unit systemd avvia questo script come root, che rilegge il piano attivo dell'ASIAIR (in sola lettura, solo a box online) o i piani di acquisizione, e scrive l'esito in un file JSON di stato che la pagina interroga. |
 | `sfro_sessioni.py` | Vista soggetto × notte dei FITS sul NAS, con hardlink. |
 | `asiair_client.py` | Trasporto JSON-RPC verso l'ASIAIR (porte 4700 e 4400). |
 

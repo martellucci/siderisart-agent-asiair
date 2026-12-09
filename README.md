@@ -238,6 +238,7 @@ the same Alpaca API as the roof. Without one, the agent stays on the fixed value
 | `sfro_telegram.py` | Long-running service: Telegram bot with button menu and confirmations. |
 | `sfro_sessionlog.py` | Session log: FITS → SQLite → Google Sheet + CSV. |
 | `sfro_report.py` | HTML statistics dashboard (single file, no CDN). |
+| `sfro_richieste.py` | Optional: on-demand actions from web pages without giving the web server any credential. `web/richiesta.php` only drops an empty request file into a spool directory; a systemd path unit runs this script as root, which re-reads the active ASIAIR plan (read-only, only while the box is online) or the acquisition plans, and writes the outcome to a JSON status file the page polls. |
 | `sfro_sessioni.py` | Per-target × night view of the FITS on the NAS, with hardlinks. |
 | `asiair_client.py` | JSON-RPC transport to the ASIAIR (ports 4700 and 4400). |
 

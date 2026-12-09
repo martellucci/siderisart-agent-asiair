@@ -70,13 +70,14 @@ and stable. If it's a NAS over CIFS, put it in `/etc/fstab`:
 
 ## 4. systemd services
 
-The `systemd/` directory contains four ready-made units:
+The `systemd/` directory contains ready-made units:
 
 | Unit | Type | What it does |
 |---|---|---|
 | `sfro-agent.service` + `.timer` | oneshot, every 5 min | the agent |
 | `sfro-mqtt.service` | long-running | MQTT telemetry |
 | `sfro-telegram.service` | long-running | Telegram bot |
+| `sfro-richieste.path` + `.service` | path-triggered oneshot | optional: on-demand reads requested from web pages |
 
 ```bash
 cp systemd/*.service systemd/*.timer /etc/systemd/system/
@@ -86,6 +87,23 @@ systemctl enable --now sfro-agent.timer sfro-mqtt.service sfro-telegram.service
 
 The two long-running services are optional: if you don't use MQTT or Telegram,
 don't enable them.
+
+**Web buttons (optional).** `web/richiesta.php` lets a web page ask for an
+immediate re-read of the ASIAIR plan or of the acquisition plans. PHP never runs
+anything and holds no credential: it only creates an empty file named after the
+request in a spool directory, which the web server may write to but not list.
+The root-owned path unit picks it up:
+
+```bash
+install -d -o root -g www-data -m 0730 /var/lib/sfro-agent/richieste
+cp web/richiesta.php /var/www/html/sfro/
+cp systemd/sfro-richieste.path systemd/sfro-richieste.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now sfro-richieste.path
+```
+
+The ASIAIR request is accepted only while the box is online according to the
+plan dump written by `sfro_mqtt.py` (fresh push events, or a successful read in
+the last 12 minutes).
 
 > ⚠️ **`TimeoutStartSec` in the agent's unit is not decorative.** For
 > `Type=oneshot` services systemd disables the timeout *by default*: a hung cycle
