@@ -100,9 +100,9 @@ assert len(SYNC_KW) == 1 and not SYNC_Q, SYNC_KW
 assert not any(kb for _, kb in MSGS), "nessuna domanda a bottoni"
 cap_txt = A.sync_cap_text(COSA, sc, SYNC_Q_R2)
 assert MSGS[-1][0] == cap_txt, MSGS[-1]
-assert "NON completato in 100 minuti (150/180 file · 7,3/8,8 GB" in cap_txt
+assert "NON completato. Sono stati copiati 150/180 file · 7,3/8,8 GB in 100 minuti" in cap_txt
 assert EDITS[-1][1].startswith(f"💾 {COSA} — NON completato\n▓▓▓▓▓▓▓▓░░ 83%"), EDITS
-assert "non riparto da solo, rilancia da /sfro → Rsync" in cap_txt
+assert "Rilancia Rsync da /sfro." in cap_txt
 # stesso testo del flusso flat, cambia solo il soggetto
 assert (A.sync_cap_text("Sync flat/dark", sc, SYNC_Q_R2)
         .replace("Sync flat/dark", COSA) == cap_txt)

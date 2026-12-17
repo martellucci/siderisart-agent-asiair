@@ -1099,10 +1099,13 @@ class SfroBot:
                 {"ts": datetime.now(self.tz).isoformat(), "source": "telegram"}))
         except Exception as e:
             log.warning("marker shutdown manuale: %s", e)
-        self.send("✅ Shutdown COMPLETATO: " + ", ".join(steps)
-                  + f" → KASA tutta OFF ({n_off} prese).\n"
-                  "L'agente non riaccenderà fino alla prossima notte "
-                  "(o a uno Start dal menù).", thread=th)
+        # testo breve (richiesta utente 2026-12-17); i passi andati storti
+        # (OF2, fascia, lettura piano, pre-shutdown) si dicono comunque
+        log.info("Shutdown: %s -> KASA OFF (%d prese)", ", ".join(steps), n_off)
+        guai = [s for s in steps if " NON " in s or "non chiuso" in s
+                or s.startswith("pre-shutdown:")]
+        self.send("✅ Shutdown AsiAir COMPLETATO."
+                  + ("\n⚠️ " + "; ".join(guai) if guai else ""), thread=th)
         return True
 
 

@@ -267,7 +267,7 @@ assert A.sync_done_text("Sync flat/dark", {
     "by_kind": {"light": 0, "flat": 90, "dark": 90}}) == (
     "✅ Sync flat/dark completato: 180 file · 8,8 GB in 1 h 46' "
     "(1,4 MB/s) — light 0 · flat 90 · dark 90.")
-assert "(150/180 file · 7,3/8,8 GB copiati" in A.sync_cap_text(
+assert "Sono stati copiati 150/180 file · 7,3/8,8 GB in 100 minuti" in A.sync_cap_text(
     "X", {"long_sync_minutes": 100}, {"copied": 150, "bytes": 7_300_000_000,
                                       "total_files": 180,
                                       "total_bytes": 8_800_000_000})

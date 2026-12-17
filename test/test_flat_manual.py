@@ -296,7 +296,7 @@ bot_call("C6 do_flat_shutdown (bot)", bot.do_flat_shutdown, None)
 assert "set_output(dew_heater,5)" in CALLS, CALLS      # fascia anticondensa a riposo
 assert "shutdown" in CALLS and "kasa_off_all" in CALLS, CALLS
 assert CALLS.index("set_output(dew_heater,5)") < CALLS.index("shutdown"), CALLS
-assert bot_has("Shutdown COMPLETATO"), BOT_MSGS
+assert bot_has("Shutdown AsiAir COMPLETATO."), BOT_MSGS
 rep = json.loads(REP.read_text())
 assert rep == {**rep, "answer": "shutdown", "done": True, "ok": True}, rep
 

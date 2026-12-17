@@ -2227,11 +2227,10 @@ def sync_cap_text(cosa: str, sc: dict, r: dict) -> str:
     cb, tb = int(r.get("bytes") or 0), r.get("total_bytes")
     quanto = (f"{cf}/{tf} file · {_vol(cb, tb)}" if tf and tb is not None
               else f"{cf} file")
-    return (f"⚠️ {cosa} NON completato in "
-            f"{int(sc.get('long_sync_minutes', 100))} minuti "
-            f"({quanto} copiati: copia lunga, non un "
-            "guasto). I file mancanti sono ancora solo sull'ASIAIR: non riparto "
-            "da solo, rilancia da /sfro → Rsync (i file già copiati si saltano).")
+    # testo breve (richiesta utente 2026-12-17)
+    return (f"⚠️ {cosa} NON completato. Sono stati copiati {quanto} in "
+            f"{int(sc.get('long_sync_minutes', 100))} minuti. "
+            "Rilancia Rsync da /sfro.")
 
 
 def ping(host: str) -> bool:
@@ -4022,8 +4021,7 @@ def run_cycle(cfg: dict, state: dict, files: dict, dry_run: bool) -> dict:
                                        f" {text}")   # dopo un sync lungo
                 state.pop("flat_sync_started_ts", None)
                 log.warning("Flusso flat: %s", text)
-                notify(text + "\nNON spengo: rig lasciato acceso, a copia "
-                       "finita spegni da /sfro.")
+                notify(text)   # niente coda "NON spengo" (utente 2026-12-17)
 
             if state.get("flat_sync_started_ts"):
                 # passata partita in un ciclo precedente e mai chiusa: il ciclo
@@ -4531,8 +4529,7 @@ def run_cycle(cfg: dict, state: dict, files: dict, dry_run: bool) -> dict:
                 quiet = now >= thr
             if not quiet and status_due("last_kasa_reminder_ts"):
                 names = ", ".join(m["alias"] for m in managed if m["state"] == 1) or "attive"
-                notify(f"🔌 KASA + ASIAIR ancora ACCESI ({names}) per i flat. "
-                       "L'agente non li spegne: spegnili tu quando hai finito.")
+                notify(f"🔌 KASA e ASIAIR ancora ACCESI ({names}).")
                 status_sent("last_kasa_reminder_ts")
         else:
             state["last_kasa_reminder_ts"] = None
@@ -4937,8 +4934,7 @@ def run_cycle(cfg: dict, state: dict, files: dict, dry_run: bool) -> dict:
             and state.get("flat_stage") not in FLAT_STAGES_BUSY):
         if status_due("last_kasa_reminder_ts"):
             names = ", ".join(m["alias"] for m in managed if m["state"] == 1) or "attive"
-            notify(f"🔌 KASA + ASIAIR ancora ACCESI ({names}) per i flat. "
-                   "L'agente non li spegne: spegnili tu quando hai finito.")
+            notify(f"🔌 KASA e ASIAIR ancora ACCESI ({names}).")
             status_sent("last_kasa_reminder_ts")
 
     return _cycle_result(now, in_night, night_id, roof, plug, powered, snap, kasa_err)

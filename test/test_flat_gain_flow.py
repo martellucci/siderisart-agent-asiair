@@ -438,9 +438,9 @@ SYNC_Q[:] = [dict(CAP)]
 cyc("N12b sync oltre il tetto", flats_status=(True, False, 0, None, ""))
 assert state.get("flat_stage") == "sync_incomplete", state.get("flat_stage")
 assert "flat_sync_started_ts" not in state, state
-assert msg_has("NON completato in 100 minuti") and msg_has("40 file"), MSGS
+assert msg_has("NON completato. Sono stati copiati") and msg_has("40 file") and msg_has("in 100 minuti"), MSGS
 assert msg_has("💾 Sync flat/dark — NON completato"), MSGS
-assert msg_has("non riparto da solo") and not msg_has("INTERROTTO"), MSGS
+assert msg_has("Rilancia Rsync da /sfro") and not msg_has("NON spengo") and not msg_has("INTERROTTO"), MSGS
 assert "shutdown" not in CALLS and "kasa_off_all" not in CALLS, CALLS
 cyc("N12c ciclo dopo: niente", now=datetime(2026, 7, 30, 14, 15, tzinfo=tz))
 assert "sync" not in CALLS and "cooler_off" not in CALLS, CALLS
