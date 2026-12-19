@@ -10,6 +10,10 @@
  *
  *   POST richiesta.php?cosa=piani|asiair_plan
  *        -> {"ok":true,"ts":<ora server>,"gia_in_coda":false}
+ *   POST richiesta.php?cosa=completo&id=<10 esadecimali>&v=chiuso|aperto
+ *        "Segna completato" / "Riapri" (statistiche, 2026-12-19). Anche qui
+ *        solo un file vuoto: soggetto e scelta stanno nel NOME
+ *        (completo-<id>-<v>); la richiesta opposta ancora in coda si toglie.
  *        asiair_plan solo con ASIAIR online, altrimenti 409
  *        {"ok":false,"offline":true,"err":"..."} (regola sotto, la stessa della vista)
  *   GET  richiesta.php
@@ -22,7 +26,8 @@ header('Cache-Control: no-store');
 define('SPOOL', '/var/lib/sfro-agent/richieste');
 define('STATO', '/var/lib/sfro-agent/richieste.json');
 define('PLAN_FILE', '/var/lib/sfro-agent/asiair_plan.json');   // scritto da sfro-mqtt
-$AMMESSE = ['piani', 'asiair_plan'];
+$AMMESSE = ['piani', 'asiair_plan', 'completo'];
+$CODA    = ['piani', 'asiair_plan'];      // quelle con un file a nome fisso
 
 function rispondi($d, $code = 200) {
     http_response_code($code);
@@ -53,7 +58,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         rispondi(['ok' => false, 'offline' => true,
                   'err' => 'ASIAIR non online: lettura non richiesta'], 409);
     }
-    $f = SPOOL . '/' . $cosa;
+    $nome = $cosa;
+    if ($cosa === 'completo') {
+        $id = isset($_GET['id']) ? (string)$_GET['id'] : '';
+        $v  = isset($_GET['v']) ? (string)$_GET['v'] : '';
+        if (!preg_match('/^[0-9a-f]{10}$/', $id) || !in_array($v, ['chiuso', 'aperto'], true)) {
+            rispondi(['ok' => false, 'err' => 'soggetto o scelta non validi'], 400);
+        }
+        @unlink(SPOOL . "/completo-$id-" . ($v === 'chiuso' ? 'aperto' : 'chiuso'));
+        $nome = "completo-$id-$v";
+    }
+    $f = SPOOL . '/' . $nome;
     if (file_exists($f)) {
         rispondi(['ok' => true, 'ts' => time(), 'gia_in_coda' => true]);
     }
@@ -75,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 $raw   = @file_get_contents(STATO);
 $stato = $raw !== false ? json_decode($raw, true) : null;
 $coda  = [];
-foreach ($AMMESSE as $k) {
+foreach ($CODA as $k) {
     $coda[$k] = file_exists(SPOOL . '/' . $k);
 }
 rispondi(['ok' => true, 'ora' => time(),

@@ -40,7 +40,8 @@ CFG = {
     },
     "report": {"enabled": True, "out_dir": str(TMP / "www"), "detail_nights": 2,
                "chart_nights": 60, "rms_bad": 1.0,
-               "targets": {"NGC 7000": 60}},
+               "targets": {"NGC 7000": 60},
+               "completati_file": str(TMP / "completati.json")},
 }
 (TMP / "sa.json").write_text("{}")          # basta che esista: _sheet e' finto
 
@@ -216,7 +217,20 @@ def main():
     ck("scatti · " in h, "progetti: scatti e ore per ogni filtro")
     ck(">10/08<" in h and "ago 2026" in h, "date asse X in gg/mm + mese sotto")
     ck("preserveAspectRatio" not in h, "nessun grafico deformato (testo leggibile)")
-    ck(h.count("<details>") == 2, "dettaglio per-frame limitato a 2 notti")
+    ck(h.count("class='pi-back' id='fr-") == 2, "dettaglio per-frame limitato a 2 notti")
+    # pagina a schede (2026-12-19)
+    ck(all(f"data-tab='{t}'" in h for t in ("panoramica", "soggetti", "notti", "qualita")),
+       "quattro schede presenti")
+    ck("class='tab on' data-tab='panoramica'" in h, "Panoramica aperta di default")
+    ck("data-g='pn'" in h and "data-g='pq'" in h, "selettore periodo su Notti e Qualità")
+    ck("details class='mese'" in h, "diario raggruppato per mese")
+    # completamento a mano (2026-12-19): vince sulla regola automatica
+    ck("✓ Segna completato" in h and "data-v='chiuso'" in h, "interruttore Segna completato")
+    RP.scrivi_completati(CFG, {"M 42": {"v": "chiuso", "ts": "x"}})
+    h2 = Path(RP.build(CFG)["file"]).read_text()
+    ck("Completati · " in h2 and "↺ Riapri" in h2 and "scelto a mano" not in h2,
+       "soggetto chiuso a mano finisce fra i completati")
+    RP.scrivi_completati(CFG, {})
     ck("60h" in h or "/60h" in h, "obiettivo ore mostrato")
     # la resa usa il buio nautico: deve essere calcolata, non vuota
     ck("del buio nautico" in h, "KPI resa media presente")

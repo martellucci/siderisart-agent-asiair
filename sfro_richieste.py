@@ -22,6 +22,14 @@ voce nello spool viene cancellata e basta.
                   perche' piu' nuovo. Fallita (ASIAIR spento): il file resta
                   com'e', con l'ultima lettura buona.
 
+  completo-<id>-<chiuso|aperto>
+               -> "Segna completato" / "Riapri" della pagina statistiche
+                  (2026-12-19): l'id (10 esadecimali, sfro_report.sogg_id) si
+                  risolve fra i soggetti a diario, la scelta va in
+                  report.completati_file e la pagina si rigenera. Anche qui
+                  conta solo il nome; se in coda ci sono entrambe le scelte per
+                  lo stesso soggetto vince il file piu' recente.
+
 Esito nel file di stato (JSON 0644, lo legge richiesta.php):
   {"piani": {"stato": "in_corso"|"fatto", "ok": bool, "msg": "...",
              "inizio_ts": 0.0, "fine_ts": 0.0}, "asiair_plan": {...}}
@@ -38,7 +46,9 @@ import fcntl
 import json
 import logging
 import os
+import re
 import time
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -55,6 +65,7 @@ DEFAULTS = {
 
 # ordine di esecuzione: prima la lettura ASIAIR, che dura pochi secondi
 RICHIESTE = ("asiair_plan", "piani")
+RE_COMPLETO = re.compile(r"^completo-([0-9a-f]{10})-(chiuso|aperto)$")
 
 
 def rq_cfg(cfg: dict) -> dict:
@@ -141,6 +152,32 @@ def leggi_asiair(cfg: dict) -> tuple[bool, str]:
     return True, f"Piano «{p.get('plan_name') or 'senza nome'}» letto ora dall'ASIAIR ({n} target)."
 
 
+def segna_completati(cfg: dict, voci: list) -> tuple[bool, str]:
+    """voci = [(id, 'chiuso'|'aperto'), ...] -> file dei completati + pagina."""
+    import sfro_report as RP
+    import sfro_sessionlog as SL
+    noti = {RP.sogg_id(k): k for k in RP.soggetti_noti(cfg)}
+    comp = RP.leggi_completati(cfg)
+    fatti, ignoti = [], 0
+    for id_, v in voci:
+        k = noti.get(id_)
+        if not k:
+            ignoti += 1
+            continue
+        comp[k] = {"v": v, "ts": datetime.now().isoformat(timespec="seconds")}
+        fatti.append(f"{k} {'segnato come completato' if v == 'chiuso' else 'riaperto'}")
+    if not fatti:
+        return False, "Soggetto non trovato a diario: nessuna modifica."
+    RP.scrivi_completati(cfg, comp)
+    msg = "; ".join(fatti) + "."
+    if ignoti:
+        msg += f" ({ignoti} richiesta/e per soggetti non trovati ignorate.)"
+    rep = SL.build_report(cfg)
+    if rep.get("error") or rep.get("skipped"):
+        return False, msg + f" Pagina NON rigenerata ({rep.get('error') or 'report disattivato'})."
+    return True, msg
+
+
 LAVORI = {"piani": aggiorna_piani, "asiair_plan": leggi_asiair}
 
 
@@ -181,30 +218,51 @@ def processa(cfg: dict, forza: list | None = None) -> dict:
         except OSError:
             presenti = set()
         da_fare = [r for r in RICHIESTE if r in presenti or r in (forza or [])]
+        # completo-<id>-<v>: per soggetto vince il file piu' recente (mtime:
+        # il contenuto non si apre mai)
+        scelte = {}
+        for n in presenti:
+            mt = RE_COMPLETO.match(n)
+            if not mt:
+                continue
+            try:
+                t = os.stat(spool / n, follow_symlinks=False).st_mtime
+            except OSError:
+                continue
+            if mt.group(1) not in scelte or t >= scelte[mt.group(1)][1]:
+                scelte[mt.group(1)] = (mt.group(2), t)
+        voci = sorted((i, v) for i, (v, _) in scelte.items())
+        if voci:
+            da_fare.append("completo")
         st = leggi_stato(stato_f)
         ora = time.time()
         for r in da_fare:                     # prima lo stato, poi via i file
             st[r] = dict(st.get(r) or {}, stato="in_corso", inizio_ts=ora)
         if da_fare:
             scrivi_stato(stato_f, st)
-        ignote = sorted(_svuota(spool) - set(RICHIESTE))
+        ignote = sorted(n for n in _svuota(spool) - set(RICHIESTE)
+                        if not RE_COMPLETO.match(n))
         if ignote:
             log.warning("spool: voci ignote cancellate: %s", ", ".join(ignote[:10]))
         esiti = {}
         for r in da_fare:
             prec = st.get(r) or {}
             minimo = float((c.get("intervallo_min") or {}).get(r, 0))
-            if prec.get("ok") and time.time() - float(prec.get("fine_ts") or 0) < minimo:
+            if r != "completo" and prec.get("ok") and \
+                    time.time() - float(prec.get("fine_ts") or 0) < minimo:
                 ok, msg = True, prec.get("msg", "Appena fatto.")
             else:
                 try:
-                    ok, msg = LAVORI[r](cfg)
+                    ok, msg = (segna_completati(cfg, voci) if r == "completo"
+                               else LAVORI[r](cfg))
                 except Exception as e:            # mai lasciare "in_corso" appeso
                     log.exception("richiesta %s", r)
                     ok, msg = False, f"Errore interno: {e}"
             st = leggi_stato(stato_f)
             st[r] = {"stato": "fatto", "ok": bool(ok), "msg": msg,
                      "inizio_ts": ora, "fine_ts": time.time()}
+            if r == "completo":               # la pagina aspetta il SUO soggetto
+                st[r]["ids"] = [i for i, _ in voci]
             scrivi_stato(stato_f, st)
             esiti[r] = {"ok": ok, "msg": msg}
             log.info("%s: %s — %s", r, "ok" if ok else "NO", msg)

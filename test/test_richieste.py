@@ -175,4 +175,35 @@ prima = (tmp / "stato.json").read_text()
 assert R.processa(cfg) == {}
 assert (tmp / "stato.json").read_text() == prima
 print("H) spool vuoto: niente da fare")
+# --- I) Segna completato / Riapri: solo il nome conta, vince il piu' recente --
+import sfro_report as RP
+cfg.setdefault("report", {})["completati_file"] = str(tmp / "completati.json")
+RP.soggetti_noti = lambda cfg: ["NGC 1333", "IC 447"]
+i1333, i447 = RP.sogg_id("NGC 1333"), RP.sogg_id("IC 447")
+rep_prima = chiamate["report"]
+chiedi(f"completo-{i1333}-chiuso")
+os.utime(spool / f"completo-{i1333}-chiuso", (1, 1))      # piu' vecchio
+chiedi(f"completo-{i1333}-aperto", f"completo-{i447}-chiuso",
+       "completo-ffffffffff-chiuso", "completo-ABCDEF0123-chiuso", f"completo-{i447}-forse")
+es = R.processa(cfg)
+assert list(es) == ["completo"], es
+c = json.loads((tmp / "completati.json").read_text())
+assert c["NGC 1333"]["v"] == "aperto" and c["IC 447"]["v"] == "chiuso", c
+assert set(c) == {"NGC 1333", "IC 447"}, c
+s = stato()["completo"]
+assert s["ok"] and s["stato"] == "fatto" and i447 in s["ids"] and "ignorate" in s["msg"], s
+assert chiamate["report"] == rep_prima + 1
+assert not any(spool.iterdir()), list(spool.iterdir())
+assert oct((tmp / "completati.json").stat().st_mode & 0o777) == "0o644"
+assert RP.leggi_completati(cfg) == c
+print("I) completato/riaperto:", s["msg"])
+
+# --- J) soggetto sconosciuto: nessuna modifica, pagina non rigenerata --------
+chiedi("completo-0123456789-chiuso")
+R.processa(cfg)
+s = stato()["completo"]
+assert not s["ok"] and "non trovato" in s["msg"], s
+assert chiamate["report"] == rep_prima + 1
+assert json.loads((tmp / "completati.json").read_text()) == c
+print("J) soggetto ignoto:", s["msg"])
 print("OK test_richieste")
