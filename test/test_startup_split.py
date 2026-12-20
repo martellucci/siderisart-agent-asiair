@@ -78,7 +78,7 @@ T_MINUS = 8
 IN_NIGHT = False
 
 
-def fake_nw(now, loc, tz, dep=12.0):
+def fake_nw(now, loc, tz, dep=12.0, end_margin_minutes=0):
     ns = now + timedelta(minutes=T_MINUS) if not IN_NIGHT else now - timedelta(minutes=2)
     ne = ns + timedelta(hours=8)
     return IN_NIGHT, ns, ne, "2026-08-16"

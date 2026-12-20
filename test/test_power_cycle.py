@@ -31,7 +31,7 @@ N_START = datetime(2026, 8, 26, 21, 2, 56, tzinfo=TZ)
 N_END = datetime(2026, 8, 27, 5, 55, 0, tzinfo=TZ)
 
 
-def fake_nautical(now, loc_cfg, tz, depression=12.0):
+def fake_nautical(now, loc_cfg, tz, depression=12.0, end_margin_minutes=0):
     """La notte del 26/8 fissata a mano, invece di ricalcolarla dal config.
 
     Qui si prova la DECISIONE del ciclo di corrente, non l'astronomia: legare il

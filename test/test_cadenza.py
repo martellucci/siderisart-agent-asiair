@@ -197,7 +197,7 @@ class FakeSL:
 A.SL = FakeSL
 KB = dict(in_night=True, roof="OPEN", asiair_ping=True, night="2026-08-15",
           snap=None, plug="ON")
-A.nautical_window = lambda now, loc, tz, dep=12: (KB["in_night"], None, None,
+A.nautical_window = lambda now, loc, tz, dep=12, end_margin_minutes=0: (KB["in_night"], None, None,
                                                   KB["night"])
 A.vpn_diagnose = lambda host, probe="": {"vpn_up": True,
                                          "asiair_up": KB["asiair_ping"], "cause": ""}

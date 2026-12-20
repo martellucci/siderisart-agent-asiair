@@ -434,7 +434,8 @@ def dew_text(state: dict, verdetto: str, minuti: float, motivo: str) -> str:
 # --------------------------------------------------------------------------- #
 # Astronomia (coordinate dal config)
 # --------------------------------------------------------------------------- #
-def nautical_window(now: datetime, loc_cfg: dict, tz: ZoneInfo, depression: float = 12.0):
+def nautical_window(now: datetime, loc_cfg: dict, tz: ZoneInfo, depression: float = 12.0,
+                    end_margin_minutes: float = 0.0):
     """Finestra di NOTTE NAUTICA (sole sotto i `depression`°, default 12).
     Ritorna (in_window, start, end, night_id):
       - in_window: True se `now` è dentro la notte nautica in corso;
@@ -443,11 +444,16 @@ def nautical_window(now: datetime, loc_cfg: dict, tz: ZoneInfo, depression: floa
         distinguere una notte dall'altra nello stato.
     La notte va dal crepuscolo nautico SERALE (dusk) all'alba nautica del mattino
     DOPO (dawn). In località/stagioni senza crepuscolo nautico, astral solleva:
-    in quel caso si considera 'sempre notte' nella finestra buio."""
+    in quel caso si considera 'sempre notte' nella finestra buio.
+    end_margin_minutes (richiesta utente 2026-12-20): la notte OPERATIVA finisce
+    quei minuti PRIMA dell'alba nautica (le ultime pose a ridosso dell'alba sono
+    da cestinare). Default 0 = alba nautica vera (bot, MQTT, report)."""
     obs = LocationInfo(latitude=loc_cfg["latitude"], longitude=loc_cfg["longitude"]).observer
 
+    margin = timedelta(minutes=float(end_margin_minutes or 0))
+
     def _dawn(d):
-        return dawn(obs, date=d, tzinfo=tz, depression=depression)
+        return dawn(obs, date=d, tzinfo=tz, depression=depression) - margin
 
     def _dusk(d):
         return dusk(obs, date=d, tzinfo=tz, depression=depression)
@@ -3128,7 +3134,12 @@ def run_cycle(cfg: dict, state: dict, files: dict, dry_run: bool) -> dict:
         state[key] = now.isoformat()
 
     depression = cfg.get("nautical", {}).get("depression", 12)
-    in_night, n_start, n_end, night_id = nautical_window(now, cfg["location"], tz, depression)
+    # fine anticipata della notte (2026-12-20): teardown + flat N' prima dell'alba
+    end_margin = float(cfg.get("nautical", {}).get("end_margin_minutes", 0) or 0)
+    in_night, n_start, n_end, night_id = nautical_window(now, cfg["location"], tz, depression,
+                                                         end_margin)
+    dawn_lbl = (f"🌅 Fine della notte ({end_margin:g}' prima dell'alba nautica)"
+                if end_margin else "🌅 Fine della notte nautica")
     roof = parse_alpaca(http_get_json(alpaca_issafe_url(cfg["roof"]), http_cfg))
 
     # CAMPIONE METEO per la stima della condensa (2026-09-06): solo quando la
@@ -4492,21 +4503,21 @@ def run_cycle(cfg: dict, state: dict, files: dict, dry_run: bool) -> dict:
                 state["dawn_plan_checked"] = True   # una sonda sola per notte
         # fine notte con ripresa ancora attiva -> teardown dovuto (una volta)
         if state.get("imaging_active") and not state.get("teardown_done"):
-            do_teardown("🌅 Fine della notte nautica.", "alba_nautica")
+            do_teardown(f"{dawn_lbl}.", "alba_nautica")
         elif day_snap and day_snap.get("plan_started"):
-            do_teardown("🌅 Fine della notte nautica: piano ANCORA IN CORSO "
+            do_teardown(f"{dawn_lbl}: piano ANCORA IN CORSO "
                         "(avviato a mano?) — fermato per sicurezza.", "alba_nautica")
         elif state.get("weather_closed") and not state.get("flat_stage"):
             # chiusura meteo mai riaperta entro l'alba (2026-07-24): la notte ha
             # comunque avuto light -> flat come di consueto (il cooler e' rimasto
             # acceso durante la pausa, quindi si e' alla stessa temperatura).
-            do_teardown("🌅 Fine della notte nautica (era in pausa meteo).",
+            do_teardown(f"{dawn_lbl} (era in pausa meteo).",
                         "alba_nautica")
         elif (ff.get("enabled") and state.get("night_id") and state.get("plan_stopped_ts")
               and not state.get("teardown_done") and not state.get("flat_stage")):
             # piano fermatosi poco prima dell'alba (sotto i 10m del trigger
             # fine-piano): teardown mai fatto -> falla ora e fai partire i flat
-            do_teardown("🌅 Fine della notte nautica (piano gia' fermo).", "alba_nautica")
+            do_teardown(f"{dawn_lbl} (piano gia' fermo).", "alba_nautica")
         elif state.get("night_id") and not state.get("session_finalized"):
             # piano gia' fermo all'alba: chiudi comunque il log della notte
             session_finalize("alba_nautica")

@@ -35,7 +35,7 @@ N_END = datetime(2026, 11, 28, 6, 16, 0, tzinfo=TZ)
 WHEN = datetime(2026, 11, 28, 2, 30, 10, tzinfo=TZ)   # ora del falso allarme
 NIGHT = "2026-11-27"
 
-A.nautical_window = lambda now, loc, tz, depression=12.0: (True, N_START, N_END, NIGHT)
+A.nautical_window = lambda now, loc, tz, depression=12.0, end_margin_minutes=0: (True, N_START, N_END, NIGHT)
 _real_dt = A.datetime
 _real_time = A.time
 

@@ -68,7 +68,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 TZ = ZoneInfo("America/Chicago")
 IN_NIGHT = True
-def fake_nw(now, loc, tz, dep=12.0):
+def fake_nw(now, loc, tz, dep=12.0, end_margin_minutes=0):
     ns = now - timedelta(hours=1)
     ne = now + timedelta(hours=1) if IN_NIGHT else now - timedelta(minutes=5)
     return IN_NIGHT, ns, ne, "2026-07-24"

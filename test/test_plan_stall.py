@@ -78,7 +78,7 @@ A.AsiairControl.set_output = lambda self, t, v: (True, "")
 A.AsiairControl.connect_all = lambda self: (True, "ok")
 
 
-def fake_nw(now, loc, tz, dep=12.0):
+def fake_nw(now, loc, tz, dep=12.0, end_margin_minutes=0):
     return True, now - timedelta(hours=3), now + timedelta(hours=3), "2026-09-06"
 
 

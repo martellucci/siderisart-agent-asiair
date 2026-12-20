@@ -66,7 +66,7 @@ KB = dict(in_night=True, roof="CLOSED", asiair_ping=True, night="2026-08-01",
           slots_ok=(True, 30, "slot ok"), gain_ok=(True, ""),
           start_flats_ok=(True, ""), shutdown_ok=(True, ""), shutdown_kills=True)
 
-A.nautical_window = lambda now, loc, tz, dep=12: (KB["in_night"], None, None, KB["night"])
+A.nautical_window = lambda now, loc, tz, dep=12, end_margin_minutes=0: (KB["in_night"], None, None, KB["night"])
 A.vpn_diagnose = lambda host, probe="": {"vpn_up": True, "asiair_up": KB["asiair_ping"],
                                          "cause": ""}
 A.http_get_json = lambda u, h, session=None: {"Value": KB["roof"] == "OPEN", "ErrorNumber": 0}

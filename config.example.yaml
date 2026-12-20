@@ -53,7 +53,9 @@ kasa:
   token_ttl_hours: 12            # durata della cache del token (vedi sotto)
 
 # Notte Nautica: l'agente opera SOLO sotto i -12° del sole (calcolata dalle coord).
-nautical: {depression: 12}
+# end_margin_minutes (2026-12-20): la notte OPERATIVA dell'agente finisce 20' prima
+# dell'alba nautica (teardown + flat anticipati: le ultime pose sono da cestinare).
+nautical: {depression: 12, end_margin_minutes: 20}
 # Cadenza dei messaggi di STATO ricorrenti (attesa device / Kasa accesa per i flat).
 status_interval_minutes: 10
 

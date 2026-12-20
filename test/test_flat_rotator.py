@@ -70,7 +70,7 @@ KB = dict(in_night=True, roof="OPEN", asiair_ping=True, night="2026-07-24",
           start_flats_ok=(True, ""), shutdown_ok=(True, ""),
           shutdown_kills=True)
 
-A.nautical_window = lambda now, loc, tz, dep=12: (KB["in_night"], None, None, KB["night"])
+A.nautical_window = lambda now, loc, tz, dep=12, end_margin_minutes=0: (KB["in_night"], None, None, KB["night"])
 A.vpn_diagnose = lambda host, probe="": {"vpn_up": True, "cause": ""}
 A.http_get_json = lambda u, h, session=None: {"Value": KB["roof"] == "OPEN", "ErrorNumber": 0}
 A.sync_busy = lambda sc: None    # mai il lock di produzione nei test
