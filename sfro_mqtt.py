@@ -323,7 +323,7 @@ class Publisher:
 
     def publish_discovery(self):
         dev = {"identifiers": ["sfro_asiair"], "name": self.device_name,
-               "manufacturer": "ZWO/SFRO", "model": "ASIAIR Pro"}
+               "manufacturer": "ZWO/SFRO", "model": "ASIAIR Plus"}
         for comp, obj, name, suffix, key, unit, dc in SENSORS:
             comp_ha = "binary_sensor" if comp == "binary" else "sensor"
             cfg = {

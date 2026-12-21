@@ -19,7 +19,7 @@
 > *The Italian original is [here](it/PROTOCOLLO_ASIAIR.md) and is the version I
 > keep up to date; this translation may lag behind it.*
 
-Date: 2026-06-27. Device: **ASIAIR Pro**, firmware **13.41**
+Date: 2026-06-27. Device: **ASIAIR Plus**, firmware **13.41**
 (`firmware_ver_int=1341`). Discovered actively over JSON-RPC — no app capture was
 needed to get this far.
 

@@ -16,7 +16,7 @@
 > ZWO puo' cambiare tutto a ogni aggiornamento, senza dirlo a nessuno.
 > Se trovi differenze sul tuo box, apri una issue: questa mappa cresce cosi'.
 
-Data: 2026-06-27. Dispositivo: **ASIAIR Pro**, firmware **13.41** (`firmware_ver_int=1341`).
+Data: 2026-06-27. Dispositivo: **ASIAIR Plus**, firmware **13.41** (`firmware_ver_int=1341`).
 Discovery attiva via JSON-RPC, nessuna cattura app necessaria per arrivare fin qui.
 
 ## Mappa dei canali (porte TCP)
