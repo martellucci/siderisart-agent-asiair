@@ -12,7 +12,7 @@
 <p align="center">
   <a href="#licenza"><img src="https://img.shields.io/badge/licenza-MIT-f5e6b8" alt="MIT"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-071535" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/ASIAIR-firmware%20v3%20tested-0a1c3e" alt="ASIAIR firmware v3 provato">
+  <img src="https://img.shields.io/badge/ASIAIR-v3.1%20tested-0a1c3e" alt="ASIAIR v3.1 provato">
 </p>
 
 ---
@@ -47,12 +47,13 @@ le stesse serate perse.
 
 ## Hardware provato
 
-Provato sul mio rig il 26 ottobre 2026 con l'ASIAIR su **firmware v3**.
-L'agente comanda direttamente ognuno di questi dispositivi.
+Provato sul mio rig il 26 ottobre 2026 con l'ASIAIR su **firmware v3** e
+ricontrollato il 21 dicembre 2026 dopo l'aggiornamento alla **v3.1** (firmware
+15.71). L'agente comanda direttamente ognuno di questi dispositivi.
 
 | Dispositivo | Cosa ci fa l'agente |
 |---|---|
-| **ASIAIR**, firmware v3 | Firma l'handshake RSA sul canale 4700 a ogni connessione. Il firmware v1 funziona ancora: se il box non chiede la firma, il client prosegue da solo con il vecchio protocollo. |
+| **ASIAIR**, firmware v3.0 / v3.1 | Firma l'handshake RSA sul canale 4700 a ogni connessione. Il firmware v1 funziona ancora: se il box non chiede la firma, il client prosegue da solo con il vecchio protocollo. |
 | **Camera di ripresa** | La collega, gestisce raffreddamento e gain, fa light, flat e dark flat. |
 | **Camera guida** | La collega e pubblica l'RMS della guida via MQTT. |
 | Focheggiatore **ZWO EAF** | Lo collega e registra le messe a fuoco automatiche. |
@@ -251,8 +252,8 @@ da rompere — e se si impianta, il timer successivo riparte comunque.
 
 ## Requisiti
 
-- **ASIAIR** con **firmware v3** (provato) o v1. Sulla v3 all'agente serve una
-  chiave presa dall'app, vedi la nota più sotto.
+- **ASIAIR** con **firmware v3.1 o v3.0** (provati) o v1. Sulla v3 all'agente
+  serve una chiave presa dall'app, vedi la nota più sotto.
 - Un **server Linux** sempre acceso, raggiungibile in rete con l'ASIAIR
   (direttamente o via VPN). Basta un mini PC o un Raspberry.
 - Python **3.10+** e le tre dipendenze in `requirements.txt`
@@ -276,6 +277,18 @@ dalla tua copia dell'app con gli script in `tools/asiair-tool/` (MIT, di
 [cpius/asiair-tool](https://github.com/cpius/asiair-tool)), come spiegato in
 [docs/it/CREDENZIALI.md](docs/it/CREDENZIALI.md). **Se aggiorni l'app non torni
 indietro**, quindi metti a posto la chiave prima di aggiornare.
+
+La **v3.1** (app uscita il 23 novembre 2026, firmware 15.71; la v3.0 era il
+firmware 14.39) non cambia nulla di ciò su cui l'agente si appoggia. La chiave
+dell'handshake dentro l'app 3.1 è **la stessa** della 3.0, quindi un
+`asiair_key.pem` esistente continua a funzionare, e tutti i metodi, i
+controlli, le pagine e gli eventi usati da agente, bot e MQTT ci sono ancora.
+Sul box, dopo l'aggiornamento, sono stati verificati dal vivo la connessione
+firmata, lo stato completo dei dispositivi, piano, rotatore, ruota filtri,
+focuser, uscite ed eventi push (in sola lettura; avvio del piano, chiusura
+all'alba e flat li confermano le prime notti sulla 3.1). `get_svr_version` ti dice su che firmware sei
+(`firmware_ver_string`). Dopo ogni aggiornamento del firmware riavvia i
+servizi sempre accesi (bot e MQTT).
 
 ---
 

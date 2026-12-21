@@ -194,7 +194,8 @@ chmod 600 asiair_key.pem
 > **Current status**: `asiair_client.py` performs the handshake in `connect()`,
 > so it covers every command of every flow. When the box sends no challenge
 > (firmware v1) it carries on without signing. Tested on firmware v3 on
-> 26 October 2026. Put the key next to `asiair_client.py`; the scripts in
+> 26 October 2026 and on v3.1 on 21 December 2026: the key in the 3.1 app is
+> the same as in 3.0, so there is nothing to extract again after that update. Put the key next to `asiair_client.py`; the scripts in
 > `tools/asiair-tool/` (third-party, MIT) let you check that it is the right one
 > before a night.
 >

@@ -9,7 +9,7 @@
 > safeguard. I'm publishing them as they were, because that's the form in which
 > they're actually useful.
 >
-> **Validated on firmware v1 and v3.** From v3 onwards port 4700 requires an
+> **Validated on firmware v1, v3.0 and v3.1.** From v3 onwards port 4700 requires an
 > RSA handshake, which `asiair_client.py` performs. The key comes from the app,
 > see [CREDENTIALS.md](CREDENTIALS.md).
 >
@@ -409,6 +409,15 @@ commands themselves. Don't update without implementing the handshake first.
 **Update, October 2026**: the handshake is in `asiair_client.py` (`connect()`)
 and covers every command of every flow. The box moved to firmware v3 on
 24 October and the agent was tested on it on 26 October.
+
+**Update, 21 December 2026 — v3.1.** On this box the app/firmware pairs are
+3.0 = firmware **14.39** and 3.1 = firmware **15.71** (`get_svr_version`:
+`firmware_ver_int` 1571, `svr_ver_int` still 29, plus a new pair
+`downgrade_fw_ver_int`/`downgrade_fw_ver_string`). The RSA key in the 3.1
+app is identical to the 3.0 one. Every method the agent sends is still
+referenced by the 3.1 app, and a read-only live pass after the update
+(signed 4700, unsigned 4400, snapshot, plan, CAA, wheel, EAF, outputs,
+`Version`/`PiStatus` events) returned the same shapes as on 3.0.
 
 ### Port 4800 — how image data is framed
 

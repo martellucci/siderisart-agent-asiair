@@ -191,7 +191,9 @@ chmod 600 asiair_key.pem
 
 > **Stato attuale**: `asiair_client.py` fa l'handshake in `connect()`, quindi
 > copre ogni comando di ogni flusso. Se il box non manda la sfida (firmware v1)
-> prosegue senza firmare. Provato su firmware v3 il 26 ottobre 2026. Metti la
+> prosegue senza firmare. Provato su firmware v3 il 26 ottobre 2026 e sulla
+> v3.1 il 21 dicembre 2026: la chiave dell'app 3.1 è la stessa della 3.0, quindi
+> dopo quell'aggiornamento non c'è niente da riestrarre. Metti la
 > chiave accanto ad `asiair_client.py`; gli script in `tools/asiair-tool/` (di
 > terze parti, MIT) ti fanno verificare che sia quella giusta prima di una notte.
 >

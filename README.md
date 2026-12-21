@@ -12,7 +12,7 @@
 <p align="center">
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT-f5e6b8" alt="MIT"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-071535" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/ASIAIR-firmware%20v3%20tested-0a1c3e" alt="ASIAIR firmware v3 tested">
+  <img src="https://img.shields.io/badge/ASIAIR-v3.1%20tested-0a1c3e" alt="ASIAIR v3.1 tested">
 </p>
 
 ---
@@ -48,12 +48,13 @@ evenings.
 
 ## Tested hardware
 
-Tested on my rig on 26 October 2026 with the ASIAIR on **firmware v3**. The
-agent drives each of these devices directly.
+Tested on my rig on 26 October 2026 with the ASIAIR on **firmware v3**, and
+checked again on 21 December 2026 after the update to **v3.1** (firmware 15.71).
+The agent drives each of these devices directly.
 
 | Device | What the agent does with it |
 |---|---|
-| **ASIAIR**, firmware v3 | Signs the RSA handshake on port 4700 at every connection. Firmware v1 still works: when the box sends no challenge, the client carries on with the old protocol. |
+| **ASIAIR**, firmware v3.0 / v3.1 | Signs the RSA handshake on port 4700 at every connection. Firmware v1 still works: when the box sends no challenge, the client carries on with the old protocol. |
 | **Imaging camera** | Connects it, runs cooling and gain, takes lights, flats and dark flats. |
 | **Guide camera** | Connects it and publishes guiding RMS over MQTT. |
 | **ZWO EAF** focuser | Connects it and logs autofocus runs. |
@@ -255,8 +256,8 @@ to break — and if it does hang, the next timer fires anyway.
 
 ## Requirements
 
-- An **ASIAIR** on **firmware v3** (tested) or v1. On v3 the agent needs a key
-  from the app, see the note below.
+- An **ASIAIR** on **firmware v3.1 or v3.0** (tested) or v1. On v3 the agent
+  needs a key from the app, see the note below.
 - A **Linux server** that stays on, able to reach the ASIAIR over the network
   (directly or through a VPN). A mini PC or a Raspberry Pi is plenty.
 - Python **3.10+** and the three dependencies in `requirements.txt`
@@ -280,6 +281,17 @@ own copy of the app with the scripts in `tools/asiair-tool/` (MIT, from
 [cpius/asiair-tool](https://github.com/cpius/asiair-tool)), as explained in
 [docs/CREDENTIALS.md](docs/CREDENTIALS.md). **App updates cannot be undone**, so
 put the key in place before you update.
+
+**v3.1** (app released 23 November 2026, firmware 15.71; v3.0 was firmware
+14.39) changes nothing the agent relies on. The handshake key inside the 3.1
+app is **the same** as in 3.0, so an existing `asiair_key.pem` keeps working,
+and every method, control, page and event the agent, the bot and the MQTT
+publisher use is still in the 3.1 app. On the box, after the update, the
+signed connection, the full device snapshot, the plan, rotator, filter wheel,
+focuser, outputs and push events were all checked live (read-only; the
+first nights on 3.1 confirm plan start, dawn teardown and flats). `get_svr_version`
+tells you which firmware you are on (`firmware_ver_string`). After any
+firmware update, restart the long-running services (bot and MQTT).
 
 ---
 
