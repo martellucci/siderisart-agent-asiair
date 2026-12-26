@@ -673,6 +673,35 @@ class Publisher:
             log.debug("plan poll: %s", e)
 
     @staticmethod
+    def _cur_target_seq(plan, prog):
+        """Target e sequenza IN RIPRESA (o i prossimi) del piano.
+        NB 2026-12-26: l'array `targets` e' in ordine di CREAZIONE (id), non di
+        esecuzione: l'ASIAIR esegue per `capture_index` (notti 18-19/12). Prima
+        si prendeva targets[0], cioe' NGC 2071 mentre riprendeva NGC 1491.
+        Ordine di scelta del target: cur_target del progresso (id, poi nome),
+        `cur_id` del piano, primo abilitato con tempo residuo, primo del piano.
+        Sequenza: cur_seq.id, `cur_id` del target, prima abilitata non finita."""
+        def cix(t):
+            v = t.get("capture_index")
+            return v if isinstance(v, (int, float)) else 1e9
+        tl = [t for t in (plan.get("targets") or []) if isinstance(t, dict)]
+        tl = sorted(tl, key=cix)            # sorted e' stabile: a parita' resta l'array
+        ct = (prog or {}).get("cur_target") or {}
+        tgt = (next((t for t in tl if ct.get("id") is not None and t.get("id") == ct.get("id")), None)
+               or next((t for t in tl if ct.get("target_name") and t.get("target_name") == ct.get("target_name")), None)
+               or next((t for t in tl if plan.get("cur_id") is not None and t.get("id") == plan.get("cur_id")), None)
+               or next((t for t in tl if t.get("enable") and (t.get("left_time_sec") or 0) > 0), None)
+               or (tl[0] if tl else {}))
+        sl = [s for s in (tgt.get("seqs") or []) if isinstance(s, dict)]
+        sl = sorted(sl, key=cix)
+        cs = (prog or {}).get("cur_seq") or {}
+        seq = (next((s for s in sl if cs.get("id") is not None and s.get("id") == cs.get("id")), None)
+               or next((s for s in sl if tgt.get("cur_id") is not None and s.get("id") == tgt.get("cur_id")), None)
+               or next((s for s in sl if s.get("enable") and (s.get("lapsed") or 0) < (s.get("repeat") or 0)), None)
+               or (sl[0] if sl else {}))
+        return tgt, seq
+
+    @staticmethod
     def _focus_quality(aps):
         """HFR migliore dell'ULTIMO autofocus, da get_app_state (gia' scaricato:
         zero chiamate in piu'). NB verificato live 2026-08-12: `last_point` e'
@@ -741,8 +770,7 @@ class Publisher:
                 capturing = bool(cap.get("is_working"))
                 ep = c.call("get_enabled_plan", [], max_wait=6)[0].get("result", [])
                 plan = ep[0] if ep else {}
-                tgt = (plan.get("targets") or [{}])[0]
-                seq = (tgt.get("seqs") or [{}])[0]
+                tgt, seq = self._cur_target_seq(plan, prog)
                 wp = c.call("get_wheel_position", [], max_wait=6)[0].get("result")
                 names = c.call("get_wheel_setting", [], max_wait=6)[0].get("result", {}).get("names", [])
                 filt = names[wp] if isinstance(wp, int) and wp < len(names) else None
